@@ -1,3 +1,4 @@
+import os
 import sys
 
 sys.setrecursionlimit(10000)
@@ -223,6 +224,7 @@ def solve_mask(full, masks):
         return base + upper
 
     best = upper
+    seen_at_depth = {}
 
     def search(uncovered, depth):
         nonlocal best
@@ -231,7 +233,8 @@ def solve_mask(full, masks):
             return
         if (uncovered.bit_count() + biggest - 1) // biggest >= limit:
             return
-        # Packing bound with early exit once it reaches the limit.
+        # Packing bound with early exit once it reaches the limit,
+        # tried from both ends (the two greedy packings differ).
         rest = uncovered
         packed = 0
         while rest:
@@ -240,6 +243,18 @@ def solve_mask(full, masks):
             if packed >= limit:
                 return
             rest &= ~co_cover[element]
+        rest = uncovered
+        packed = 0
+        while rest:
+            element = rest.bit_length() - 1
+            packed += 1
+            if packed >= limit:
+                return
+            rest &= ~co_cover[element]
+        previous = seen_at_depth.get(uncovered)
+        if previous is not None and previous <= depth:
+            return
+        seen_at_depth[uncovered] = depth
         for element in order:
             if (uncovered >> element) & 1:
                 break
@@ -257,15 +272,13 @@ def solve_mask(full, masks):
     return base + best
 
 
-def main():
-    data = list(map(int, sys.stdin.buffer.read().split()))
+def solve_batch(raw):
+    data = list(map(int, raw.split()))
     if not data:
-        return
-    pos = 0
-    tests = data[pos]
-    pos += 1
+        return ""
+    pos = 1
     answers = []
-    for _ in range(tests):
+    for _ in range(data[0]):
         universe = data[pos]
         count = data[pos + 1]
         pos += 2
@@ -279,7 +292,26 @@ def main():
             pos += size
             masks.append(mask)
         answers.append(str(solve_mask((1 << universe) - 1, masks)))
-    sys.stdout.write("\n".join(answers) + "\n")
+    return "\n".join(answers) + "\n"
+
+
+def main():
+    # The grader hands over one file in /input and expects the answer
+    # in /output under the same id; locally, stdin/stdout are used.
+    try:
+        names = [n for n in os.listdir("/input") if n.endswith(".in")]
+    except OSError:
+        names = []
+    if names:
+        name = sorted(names)[0]
+        with open(os.path.join("/input", name), "rb") as handle:
+            result = solve_batch(handle.read())
+        os.makedirs("/output", exist_ok=True)
+        out_name = name[:-3] + ".out"
+        with open(os.path.join("/output", out_name), "w") as handle:
+            handle.write(result)
+    else:
+        sys.stdout.write(solve_batch(sys.stdin.buffer.read()))
 
 
 if __name__ == "__main__":
